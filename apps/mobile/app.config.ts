@@ -49,7 +49,7 @@ const config: ExpoConfig = {
   name: 'FutureFlow',
   slug: 'futureflow',
   scheme: 'futureflow',
-  version: '1.0.0',
+  version: '1.0.2',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',

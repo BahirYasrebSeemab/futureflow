@@ -22,16 +22,21 @@ builds a month, so a build only starts from a `v*` tag (spec §14). Deploy the A
 
 ## Each release
 
+Set `version` in `apps/mobile/app.config.ts` to the new number first, then:
+
 ```sh
 git checkout main && git pull
-git tag v1.0.0 && git push origin v1.0.0
+git tag v1.0.2 && git push origin v1.0.2
 ```
 
-The **Release** workflow starts the EAS build and returns. Follow it on expo.dev (or
-`bun x eas-cli build:list`); when it finishes, open the APK link on the phone and install it.
+The **Release** workflow builds the APK on EAS, waits for it, and publishes it as the repo's GitHub
+release (`FutureFlow-v1.0.2.apk` under **Releases**), replacing the older release. EAS deletes its
+own build files after a while; the GitHub release stays.
 
 Without GitHub: `cd apps/mobile && bun x eas-cli build --platform android --profile production`
-does the same from your laptop (the build still runs on EAS).
+does the same from your laptop (the build still runs on EAS). Always run `eas` inside
+`apps/mobile`: from the repo root it creates a bare `eas.json`/`app.json` there and builds nothing
+useful.
 
 ## On the phone
 
