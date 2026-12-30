@@ -1,17 +1,21 @@
 name: Release
 
 # A `v*` tag builds the store APK on EAS (spec §14: EAS builds only on tags, 15 a month on the free
-# plan). It needs the EXPO_TOKEN repo secret; see docs/release.md.
+# plan), waits for it, and publishes it as this repo's GitHub release. EAS deletes build files after
+# a while; the GitHub release keeps the APK for good. It needs the EXPO_TOKEN repo secret; see
+# docs/release.md.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    # The free EAS queue can be slow; waiting costs nothing on a public repo.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -21,10 +25,31 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
-      - name: Build the APK on EAS
+      - name: Build the APK on EAS and wait for it
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then echo "Add the EXPO_TOKEN secret (docs/release.md)"; exit 1; fi
-          bun x eas-cli@16 build --platform android --profile production --non-interactive --no-wait
+          bun x eas-cli@16 build --platform android --profile production --non-interactive \
+            --wait --json > "$RUNNER_TEMP/build.json"
+          url=$(jq -r '.[0].artifacts.buildUrl // empty' "$RUNNER_TEMP/build.json")
+          if [ -z "$url" ]; then
+            echo "EAS finished without an APK:"
+            jq '.[0] | {id, status, error}' "$RUNNER_TEMP/build.json"
+            exit 1
+          fi
+          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/FutureFlow-$GITHUB_REF_NAME.apk"
+          ls -l "$RUNNER_TEMP/FutureFlow-$GITHUB_REF_NAME.apk"
+      - name: Publish it as the GitHub release, replacing the older ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A re-run of the same tag replaces its release.
+          gh release delete "$GITHUB_REF_NAME" --yes 2> /dev/null || true
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/FutureFlow-$GITHUB_REF_NAME.apk" \
+            --title "FutureFlow $GITHUB_REF_NAME" --latest \
+            --notes "Android APK for FutureFlow $GITHUB_REF_NAME. On the phone: download it, allow installs from the browser, and open it. See docs/release.md."
+          # Only the newest APK stays downloadable; older tags are kept.
+          gh release list --limit 100 --json tagName -q '.[].tagName' |
+            grep -vx "$GITHUB_REF_NAME" | while read -r old; do gh release delete "$old" --yes; done
